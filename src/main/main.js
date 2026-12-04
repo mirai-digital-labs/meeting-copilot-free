@@ -328,11 +328,17 @@ async function startListening(meetingId) {
   // Give the speech service the brief's jargon up front. Applying it afterwards
   // forces the stream to reconnect, and reconnects cost audio.
   const terms = collectTerms(meeting.brief);
-  const useGroqStt = (settings.brain.provider || '').toLowerCase() === 'groq'
-    && !(settings.audio.cloud && settings.audio.cloud.api_key)
-    && settings.brain.openaiKey;
+  const cloudKey = ((settings.audio.cloud && settings.audio.cloud.api_key) || '').trim();
+  const useGroqStt = cloudKey.startsWith('gsk_')
+    || ((settings.brain.provider || '').toLowerCase() === 'groq' && !cloudKey && settings.brain.openaiKey);
   const cloudCfg = useGroqStt
-    ? { ...settings.audio.cloud, provider: 'groq', model: 'whisper-large-v3-turbo', api_key: settings.brain.openaiKey, keywords: terms }
+    ? {
+        ...settings.audio.cloud,
+        provider: 'groq',
+        model: 'whisper-large-v3-turbo',
+        api_key: cloudKey || settings.brain.openaiKey,
+        keywords: terms,
+      }
     : { ...settings.audio.cloud, keywords: terms };
   const audioCfg = { ...settings.audio, cloud: cloudCfg };
   const ok = await bridge.start(audioCfg);

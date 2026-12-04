@@ -318,7 +318,7 @@ async function loadSettings() {
 
 const PROVIDER_DEFAULT_MODEL = {
   groq: 'openai/gpt-oss-20b',
-  gemini: 'gemini-2.5-flash',
+  gemini: 'gemini-3.5-flash-lite',
   openai: 'gpt-4o-mini',
 };
 

@@ -19,6 +19,7 @@ the engine surfaces the error instead of silently going deaf.
 
 import io
 import json
+import time
 import urllib.error
 import urllib.request
 import wave
@@ -50,7 +51,7 @@ class CloudStream:
         )
         self.model = cfg.get("model") or default_model
         self.language = cfg.get("language") or "en"
-        self.timeout = float(cfg.get("timeout", 12.0))
+        self.timeout = float(cfg.get("timeout", 25.0))
         self.log = log
         self.hotwords = []
 
@@ -61,6 +62,8 @@ class CloudStream:
         self.hotwords = [t.strip() for t in (terms or []) if t and t.strip()][:40]
 
     def transcribe(self, audio, partial=False):
+        if partial and self.provider in ("groq", "openai"):
+            return ""
         if audio is None or len(audio) < SR // 10:
             return ""
         if not self.api_key:
@@ -138,17 +141,25 @@ class CloudStream:
         return (data.get("text") or "").strip()
 
     def _send(self, req):
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                return json.loads(r.read().decode("utf-8", "replace"))
-        except urllib.error.HTTPError as e:
-            detail = ""
+        for attempt in range(2):
             try:
-                detail = e.read().decode("utf-8", "replace")[:220]
-            except Exception:
-                pass
-            if e.code in (401, 403):
-                raise RuntimeError("Cloud speech rejected the API key (HTTP %d). %s" % (e.code, detail))
-            raise RuntimeError("Cloud speech failed (HTTP %d). %s" % (e.code, detail))
-        except urllib.error.URLError as e:
-            raise RuntimeError("Cloud speech unreachable: %s" % (e.reason,))
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.loads(r.read().decode("utf-8", "replace"))
+            except urllib.error.HTTPError as e:
+                detail = ""
+                try:
+                    detail = e.read().decode("utf-8", "replace")[:220]
+                except Exception:
+                    pass
+                if e.code in (401, 403):
+                    raise RuntimeError("Cloud speech rejected the API key (HTTP %d). %s" % (e.code, detail))
+                if attempt == 0 and e.code in (429, 500, 502, 503):
+                    time.sleep(0.5)
+                    continue
+                raise RuntimeError("Cloud speech failed (HTTP %d). %s" % (e.code, detail))
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                if attempt == 0:
+                    time.sleep(0.5)
+                    continue
+                reason = getattr(e, "reason", e)
+                raise RuntimeError("Cloud speech unreachable: %s" % (reason,))

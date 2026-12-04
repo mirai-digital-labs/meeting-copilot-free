@@ -131,10 +131,22 @@ class Engine:
             self.emit({"t": "status", "stage": "models_ready",
                        "took": round(time.time() - t0, 1)})
         else:
-            # Cloud mode: THEM streams to Deepgram (the latency-critical path),
-            # ME stays on local Whisper. Nothing is waiting on ME -- it only
-            # feeds context and notes -- so streaming it too would double the
-            # bill for no benefit.
+            cloud_cfg = dict(self.cfg.get("cloud") or {})
+            cloud_cfg.setdefault("language", self.cfg.get("language", "en"))
+            cprov = (cloud_cfg.get("provider") or "deepgram").lower()
+            if cprov in ("groq", "openai"):
+                from stt_cloud import CloudStream
+                self.emit({"t": "status", "stage": "loading_models", "backend": "cloud"})
+                self.stream = None
+                self.stt = CloudStream(cloud_cfg, log=log)
+                if cloud_cfg.get("keywords"):
+                    self.stt.set_hotwords(cloud_cfg["keywords"])
+                self.emit({"t": "status", "stage": "models_ready",
+                           "backend": "cloud", "streaming": False})
+                return
+
+            # Deepgram streaming mode: THEM streams to Deepgram,
+            # ME stays on local Whisper.
             from stt_stream import DeepgramStream
             self.emit({"t": "status", "stage": "loading_models", "backend": "cloud"})
             self.stream = DeepgramStream(
