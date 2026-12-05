@@ -347,3 +347,133 @@ test("codex: the installer's own Node and Codex come first on the CLI's PATH", (
   const node = process.platform === 'win32' ? path.join(rt, 'node') : path.join(rt, 'node', 'bin');
   assert.ok(parts.indexOf(node) > 0 && parts.indexOf(node) < 4, 'own Node is near the front');
 });
+
+test('practice: opening turn, coached reply, and scorecard work in mock mode', async () => {
+  const practice = require('../src/main/practice');
+  const open = await practice.practiceTurn(
+    { scenario: 'truck_dispatch', difficulty: 'tough', clientAccent: 'US', history: [], userText: null },
+    { role: 'Dispatcher', background: '7% flat fee, no contract.' },
+    { mock: true },
+  );
+  assert.equal(open.ok, true);
+  assert.ok(open.turn.clientReply.length > 10);
+  assert.ok(open.turn.nextHint.easyEnglish.length > 5);
+
+  const reply = await practice.practiceTurn(
+    {
+      scenario: 'truck_dispatch',
+      difficulty: 'tough',
+      clientAccent: 'US',
+      history: [{ role: 'client', text: open.turn.clientReply }],
+      userText: 'We take seven percent only after load deliver.',
+    },
+    { role: 'Dispatcher', background: '7% flat fee, no contract.' },
+    { mock: true },
+  );
+  assert.equal(reply.ok, true);
+  assert.ok(reply.turn.coach.betterEnglish.length > 5);
+  assert.ok(Array.isArray(reply.turn.coach.pronunciationTips));
+
+  const rep = await practice.practiceReport(
+    {
+      history: [
+        { role: 'client', text: open.turn.clientReply },
+        { role: 'user', text: 'We take seven percent only after load deliver.' },
+      ],
+    },
+    null,
+    { mock: true },
+  );
+  assert.equal(rep.ok, true);
+  assert.equal(typeof rep.report.overallScore, 'number');
+});
+
+test('practice: missing speech key returns a clear error', async () => {
+  const practice = require('../src/main/practice');
+  const r = await practice.transcribePracticeWav(Buffer.from('RIFF'), [], { audio: { cloud: {} }, brain: {} });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Groq API key/i);
+});
+
+test('practice: guided lesson builder returns words and short sentences in mock mode', async () => {
+  const practice = require('../src/main/practice');
+  const r = await practice.practiceBuildLesson(
+    { userField: 'Main truck dispatching karta hoon', userOffer: '7% commission', level: 'beginner' },
+    null,
+    { mock: true },
+  );
+  assert.equal(r.ok, true);
+  assert.ok(r.lesson.words.length >= 10);
+  assert.ok(r.lesson.sentences.length >= 6);
+  assert.ok(r.lesson.words[0].phonetic.length > 0);
+});
+
+test('voice-agent: generates short human spoken reply and skips fillers in mock mode', async () => {
+  const va = require('../src/main/voice-agent');
+  const skip = await va.generateAgentReply({ theySaid: 'uh huh' }, { mock: true });
+  assert.equal(skip.ok, true);
+  assert.equal(skip.skipped, true);
+
+  const r = await va.generateAgentReply(
+    {
+      agentName: 'Alex',
+      agentRole: 'Dispatcher',
+      theySaid: 'How much commission do you charge?',
+      brief: { background: '7% flat fee, no contract.' },
+    },
+    { mock: true },
+  );
+  assert.equal(r.ok, true);
+  assert.equal(r.skipped, undefined);
+  assert.ok(r.reply.length > 10);
+
+  const tts = await va.synthesizeSpeech(r.reply, { ttsEngine: 'gemini' }, { brain: { mock: true } });
+  assert.equal(tts.ok, true);
+  assert.equal(tts.fallbackBrowser, true);
+});
+
+test('phone-server: mu-law codec roundtrip and WAV conversion work cleanly', () => {
+  const { mulawToPcm16, pcm16ToMulaw, mulaw8kToWav16k, wavToMulaw8k } = require('../src/main/mulaw');
+  for (const s of [-20000, -3000, 0, 3000, 20000]) {
+    const mu = pcm16ToMulaw(s);
+    const back = mulawToPcm16(mu);
+    assert.ok(Math.abs(back - s) < 1200, `roundtrip error too high for ${s}: ${back}`);
+  }
+  const fakeMulaw = Buffer.alloc(160, 0xff);
+  const wav = mulaw8kToWav16k([fakeMulaw]);
+  assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(wav.readUInt32LE(24), 16000);
+  const backMulaw = wavToMulaw8k(wav);
+  assert.equal(backMulaw.length, 160);
+});
+
+test('phone-server: HTTP /health, /twiml, and call simulation work in mock mode', async () => {
+  const { PhoneAgentServer, buildTwimlXml } = require('../src/main/phone-server');
+  const xml = buildTwimlXml('wss://demo.ngrok.io/twilio-stream', { direction: 'inbound' });
+  assert.match(xml, /<Stream url="wss:\/\/demo\.ngrok\.io\/twilio-stream">/);
+
+  const srv = new PhoneAgentServer(() => ({
+    phoneCfg: {
+      publicUrl: 'https://demo.ngrok.io',
+      agentName: 'Alex',
+      agentRole: 'Dispatcher',
+      greeting: 'Hello!',
+      useBrief: true,
+    },
+    appSettings: { brain: { mock: true } },
+    brief: { role: 'Dispatcher', background: '7% fee' },
+  }));
+  const st = await srv.start(0);
+  assert.equal(st.ok, true);
+  try {
+    const h = await fetch(`http://127.0.0.1:${st.port}/health`).then((r) => r.json());
+    assert.equal(h.ok, true);
+    const tw = await fetch(`http://127.0.0.1:${st.port}/twiml?direction=outbound`, { method: 'POST' }).then((r) => r.text());
+    assert.match(tw, /wss:\/\/demo\.ngrok\.io\/twilio-stream/);
+    const sim = await srv.simulateCall({ callerQuestion: 'What is your rate?' });
+    assert.equal(sim.ok, true);
+    assert.equal(sim.record.interested, true);
+  } finally {
+    await srv.stop();
+  }
+});

@@ -32,6 +32,9 @@ const wincap = require('./win-capture');
 const sharewatch = require('./sharewatch');
 const { Companion } = require('./companion');
 const { Brain, clarifyBrief, summariseTranscript } = require('./brain');
+const practice = require('./practice');
+const voiceAgent = require('./voice-agent');
+const phoneServerMod = require('./phone-server');
 const { codexStatus } = require('./codex');
 const ai = require('./ai');
 const { TurnBuffer } = require('./turnbuffer');
@@ -73,6 +76,13 @@ let stopShareWatch = null;
 const phone = new Companion();
 let clickThrough = false;
 let turnsSinceSuggest = 0;
+let vaActive = false;
+let vaConfig = null;
+let vaHistory = [];
+let vaPausedForSpeech = false;
+let vaBargeCount = 0;
+let vaGen = 0;
+let phoneServer = null;
 
 // Holds their sentences until they have actually stopped talking. See
 // turnbuffer.js -- 95 s of continuous speech arrives as eight separate finals,
@@ -83,6 +93,10 @@ const themBuffer = new TurnBuffer({
   maxWaitMs: 60000,
   onWaiting: (info) => toOverlay('still-talking', info),
   onFlush: (text, info) => {
+    if (vaActive) {
+      handleVoiceAgentTurn(text);
+      return;
+    }
     lastTheySaid = text;
     if (settings.brain.autoAnswer && brain) {
       // Drop the sentences being answered out of the context window, or Claude
@@ -254,6 +268,7 @@ function createDashboard() {
       nodeIntegration: false,
     },
   });
+  dashboard.webContents.session.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'media'));
   dashboard.loadFile(path.join(__dirname, '..', 'dashboard', 'index.html'));
   // Links in the dashboard (the credit line, the project page) open in the
   // system browser. Without this a click navigated the dashboard window itself
@@ -310,6 +325,7 @@ function persistMeeting() {
 }
 
 async function startListening(meetingId) {
+  if (vaActive) return { ok: false, error: 'Voice Agent is currently running. Stop Voice Agent first.' };
   if (listening) return { ok: true, meeting };
 
   meeting = meetingId ? store.getMeeting(meetingId) : store.createMeeting();
@@ -408,15 +424,170 @@ function publicState() {
 
 // ---------------------------------------------------------------- wiring
 
+
+function ensurePhoneServer() {
+  if (phoneServer) return phoneServer;
+  phoneServer = new phoneServerMod.PhoneAgentServer(() => {
+    const appSettings = store.getSettings();
+    const curBrief = meeting ? meeting.brief : (store.listMeetings()[0] ? store.getMeeting(store.listMeetings()[0].id)?.brief : null);
+    return {
+      phoneCfg: phoneServerMod.getPhoneConfig(),
+      appSettings: { ...appSettings, brain: brainSettings(appSettings.brain) },
+      brief: curBrief,
+    };
+  });
+  phoneServer.on('status', (status) => toDashboard('pa:event', { type: 'status', status }));
+  phoneServer.on('call:turn', (t) => toDashboard('pa:event', { type: 'turn', ...t }));
+  phoneServer.on('call:ended', (rec) => toDashboard('pa:event', { type: 'ended', rec }));
+  phoneServer.on('campaign:log', (msg) => toDashboard('pa:event', { type: 'log', msg }));
+  return phoneServer;
+}
+
+function buildAudioCfg(terms, listenMeOverride) {
+  const cloudKey = ((settings.audio.cloud && settings.audio.cloud.api_key) || '').trim();
+  const useGroqStt = cloudKey.startsWith('gsk_')
+    || ((settings.brain.provider || '').toLowerCase() === 'groq' && !cloudKey && settings.brain.openaiKey);
+  const cloudCfg = useGroqStt
+    ? {
+        ...settings.audio.cloud,
+        provider: 'groq',
+        model: 'whisper-large-v3-turbo',
+        api_key: cloudKey || settings.brain.openaiKey,
+        keywords: terms,
+      }
+    : { ...settings.audio.cloud, keywords: terms };
+  const cfg = { ...settings.audio, cloud: cloudCfg };
+  if (typeof listenMeOverride === 'boolean') cfg.listen_me = listenMeOverride;
+  return cfg;
+}
+
+async function speakVoiceAgentLine(text, cfg) {
+  const useCfg = cfg || vaConfig || {};
+  const tts = await voiceAgent.synthesizeSpeech(text, useCfg, settings);
+  if (!tts.ok) {
+    toDashboard('va:event', { type: 'error', message: tts.error || 'Speech synthesis failed.' });
+    return;
+  }
+  vaBargeCount = 0;
+  if (useCfg.bargeIn) {
+    // VB-Cable / headphones mode: keep loopback hot so caller interruption stops AI mid-sentence!
+    vaPausedForSpeech = true;
+  } else {
+    // Speaker test mode: pause loopback while speaking to avoid acoustic echo.
+    vaPausedForSpeech = true;
+    if (bridge) bridge.pause();
+  }
+  toDashboard('va:event', { type: 'speak', text, ...tts });
+}
+
+async function handleVoiceAgentTurn(theySaid) {
+  if (!vaActive) return;
+  if (vaPausedForSpeech && !(vaConfig && vaConfig.bargeIn)) return;
+  if (vaPausedForSpeech && vaConfig && vaConfig.bargeIn) {
+    // Caller finished a new utterance while AI was still speaking -> interrupt AI now.
+    vaPausedForSpeech = false;
+    vaBargeCount = 0;
+    toDashboard('va:event', { type: 'interrupt' });
+  }
+  const gen = ++vaGen;
+  toDashboard('va:event', { type: 'turn', text: theySaid });
+
+  const cfg = vaConfig || {};
+  const r = await voiceAgent.generateAgentReply(
+    { ...cfg, theySaid, history: vaHistory },
+    brainSettings(settings.brain),
+  );
+  if (!vaActive || gen !== vaGen) return;
+  if (!r.ok) {
+    toDashboard('va:event', { type: 'error', message: r.error || 'AI reply failed.' });
+    return;
+  }
+  if (r.skipped || !r.reply) return;
+
+  vaHistory.push({ role: 'them', text: theySaid });
+  vaHistory.push({ role: 'agent', text: r.reply });
+  if (vaHistory.length > 20) vaHistory = vaHistory.slice(-20);
+
+  if (!cfg.autoSpeak) {
+    toDashboard('va:event', { type: 'draft', text: r.reply });
+    return;
+  }
+  await speakVoiceAgentLine(r.reply, cfg);
+}
+
+async function startVoiceAgent(cfg) {
+  if (listening && !vaActive) {
+    return { ok: false, error: 'Live Assistant is currently running. Stop it first.' };
+  }
+  if (vaActive) await stopVoiceAgent();
+
+  settings = store.getSettings();
+  vaConfig = cfg || {};
+  vaHistory = [];
+  vaPausedForSpeech = false;
+  vaGen++;
+
+  const terms = collectTerms(vaConfig.brief);
+  bridge = new AudioBridge();
+  wireBridge();
+  const ok = await bridge.start(buildAudioCfg(terms, false));
+  if (!ok) {
+    const err = bridge.lastError || 'Audio sidecar failed to start.';
+    bridge = null;
+    return { ok: false, error: err };
+  }
+  setTimeout(() => bridge && bridge.setHotwords(terms), 1500);
+  vaActive = true;
+  listening = true;
+  return { ok: true };
+}
+
+async function stopVoiceAgent() {
+  vaActive = false;
+  listening = false;
+  vaPausedForSpeech = false;
+  vaGen++;
+  themBuffer.reset();
+  if (bridge) { await bridge.stop(); bridge = null; }
+  toDashboard('va:event', { type: 'stopped' });
+  return { ok: true };
+}
+
 function wireBridge() {
-  bridge.on('log', (line) => toOverlay('log', line));
+  bridge.on('log', (line) => { if (!vaActive) toOverlay('log', line); });
 
   bridge.on('fatal', (msg) => {
+    if (vaActive) { toDashboard('va:event', { type: 'error', message: msg }); return; }
     toOverlay('error', { where: 'audio', message: msg });
     toDashboard('error', { where: 'audio', message: msg });
   });
 
   bridge.on('event', (m) => {
+    if (vaActive) {
+      if (m.t === 'level') {
+        themBuffer.noteLevel(m.them);
+        toDashboard('va:event', { type: 'level', them: m.them });
+        if (vaPausedForSpeech && vaConfig && vaConfig.bargeIn) {
+          if ((m.them || 0) > 0.025) {
+            vaBargeCount += 1;
+            if (vaBargeCount >= 2) {
+              vaPausedForSpeech = false;
+              vaBargeCount = 0;
+              vaGen += 1;
+              toDashboard('va:event', { type: 'interrupt' });
+            }
+          } else {
+            vaBargeCount = 0;
+          }
+        }
+      } else if (m.t === 'final' && m.role === 'them' && (!vaPausedForSpeech || (vaConfig && vaConfig.bargeIn))) {
+        themBuffer.push(m.text);
+      } else if (m.t === 'error') {
+        toDashboard('va:event', { type: 'error', message: m.msg });
+      }
+      return;
+    }
+
     switch (m.t) {
       case 'level':
         themBuffer.noteLevel(m.them);
@@ -725,6 +896,51 @@ function registerIpc() {
     return clarifyBrief(brief, brainSettings(s.brain));
   });
 
+  ipcMain.handle('practice:lesson', (_e, opts, brief) => {
+    const s = store.getSettings();
+    return practice.practiceBuildLesson(opts, brief, brainSettings(s.brain));
+  });
+  ipcMain.handle('practice:turn', (_e, opts, brief) => {
+    const s = store.getSettings();
+    return practice.practiceTurn(opts, brief, brainSettings(s.brain));
+  });
+  ipcMain.handle('practice:report', (_e, opts, brief) => {
+    const s = store.getSettings();
+    return practice.practiceReport(opts, brief, brainSettings(s.brain));
+  });
+  ipcMain.handle('pa:getConfig', () => phoneServerMod.getPhoneConfig());
+  ipcMain.handle('pa:saveConfig', (_e, patch) => phoneServerMod.savePhoneConfig(patch));
+  ipcMain.handle('pa:status', () => ensurePhoneServer().status());
+  ipcMain.handle('pa:startServer', (_e, port) => ensurePhoneServer().start(port));
+  ipcMain.handle('pa:stopServer', () => ensurePhoneServer().stop());
+  ipcMain.handle('pa:call', (_e, toNumber, leadName) => {
+    const cfg = phoneServerMod.getPhoneConfig();
+    return phoneServerMod.placeTwilioCall({ ...cfg, toNumber, leadName });
+  });
+  ipcMain.handle('pa:campaignStart', (_e, leads) => ensurePhoneServer().startCampaign(leads));
+  ipcMain.handle('pa:campaignStop', () => ensurePhoneServer().stopCampaign());
+  ipcMain.handle('pa:calls', () => phoneServerMod.listCalls());
+  ipcMain.handle('pa:clearCalls', () => phoneServerMod.clearCalls());
+  ipcMain.handle('pa:simulate', (_e, opts) => {
+    if (opts && opts.brief && meeting) meeting.brief = opts.brief;
+    return ensurePhoneServer().simulateCall(opts);
+  });
+
+  ipcMain.handle('va:start', (_e, cfg) => startVoiceAgent(cfg));
+  ipcMain.handle('va:stop', () => stopVoiceAgent());
+  ipcMain.handle('va:say', (_e, text, cfg) => speakVoiceAgentLine(text, cfg));
+  ipcMain.handle('va:spoke-done', () => {
+    setTimeout(() => {
+      vaPausedForSpeech = false;
+      if (vaActive && bridge) bridge.resume();
+    }, 450);
+    return true;
+  });
+
+  ipcMain.handle('practice:transcribe', (_e, wavBytes, terms) =>
+    practice.transcribePracticeWav(wavBytes, terms, store.getSettings()),
+  );
+
   // Summarise ANY meeting, live or reopened months later.
   ipcMain.handle('brain:summarise', async (_e, id) => {
     const m = id ? store.getMeeting(id) : meeting;
@@ -932,8 +1148,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (overlay) { overlay.show(); overlay.focus(); }
-    else createDashboard();
+    createDashboard();
+    if (overlay && overlay.isVisible()) overlay.focus();
   });
 
   app.whenReady().then(() => {
@@ -960,6 +1176,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', async () => {
     if (stopShareWatch) stopShareWatch();
     globalShortcut.unregisterAll();
+    if (phoneServer) await phoneServer.stop();
     if (bridge) await bridge.stop();
     if (brain) await brain.stop();
   });

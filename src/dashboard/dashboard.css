@@ -98,3 +98,77 @@ h3{ font-size:13px; font-weight:600; margin:20px 0 8px; }
 #connect.waiting .connect-text span{ color:var(--accent); }
 .ai-using{ font-size:11.5px; color:var(--dim); text-align:center; margin-top:4px; }
 .ai-using b{ color:var(--ok); font-weight:600; }
+
+/* ---------- practice mode ---------- */
+.p-voice-row{ display:flex; gap:6px; }
+.p-voice-row select:first-child{ flex:1; min-width:0; }
+.p-toggles{ display:flex; flex-wrap:wrap; gap:16px; margin:4px 0 6px; }
+.p-status{ font-size:12px; color:var(--dim); }
+.p-err{ margin:8px 0; padding:9px 12px; border-radius:7px; background:rgba(255,138,128,.13); border:1px solid rgba(255,138,128,.32); color:#ffd9d5; font-size:12.5px; }
+.p-feed{ display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; padding:12px; background:var(--panel); border:1px solid var(--line); border-radius:9px; margin-bottom:10px; }
+.p-msg{ padding:10px 12px; border-radius:8px; background:rgba(255,255,255,.03); border:1px solid var(--line); }
+.p-msg.client{ border-left:3px solid var(--them); }
+.p-msg.user{ border-left:3px solid var(--me); }
+.p-msg-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:5px; }
+.p-tag{ font-size:10px; font-weight:700; letter-spacing:.08em; }
+.p-tag.them{ color:var(--them); }
+.p-tag.me{ color:var(--me); }
+.p-msg-actions{ display:flex; gap:6px; }
+.p-msg-body{ font-size:13.5px; line-height:1.5; }
+.p-msg-body.muted{ color:var(--dim); font-style:italic; }
+.p-mini{ font-size:11px; padding:3px 8px; border-radius:5px; background:rgba(255,255,255,.06); border:1px solid var(--line); color:var(--text); }
+.p-mini:hover{ background:rgba(255,212,121,.15); border-color:rgba(255,212,121,.4); }
+.p-roman{ margin-top:6px; font-size:12px; color:var(--accent); opacity:.9; }
+.p-coach{ margin-top:9px; padding:9px 11px; border-radius:7px; background:rgba(74,222,128,.06); border:1px solid rgba(74,222,128,.24); }
+.p-coach-top{ font-size:12px; color:var(--ok); margin-bottom:4px; }
+.p-coach-note{ font-size:12.5px; color:var(--text); margin-bottom:6px; }
+.p-better{ margin-top:4px; }
+.p-better-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:13px; }
+.p-pron-list{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.p-pron-chip{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 8px; border-radius:6px; background:rgba(255,255,255,.04); border:1px solid var(--line); font-size:12px; }
+.p-pron-chip small{ color:var(--dim); font-size:11px; width:100%; }
+.p-hint-box{ padding:10px 12px; border-radius:8px; background:rgba(255,212,121,.08); border:1px solid rgba(255,212,121,.32); margin-bottom:10px; }
+.p-speak-bar{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+.p-speak-bar progress{ flex:1; min-width:120px; height:10px; accent-color:var(--ok); }
+#pSpeakBtn.recording{ background:rgba(255,138,128,.22); border-color:var(--bad); color:#ffd9d5; }
+.p-type-row{ display:flex; gap:8px; }
+.p-type-row input{ flex:1; }
+.p-report{ margin-top:16px; padding:14px 16px; border-radius:9px; background:var(--panel); border:1px solid rgba(255,212,121,.35); }
+.p-rep-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.p-rep-head h3{ margin:0; }
+.p-score-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin-bottom:12px; }
+.p-score-item{ padding:8px 10px; border-radius:7px; background:rgba(255,255,255,.03); border:1px solid var(--line); }
+.p-score-lbl{ display:flex; justify-content:space-between; font-size:12px; margin-bottom:5px; }
+.p-score-item progress{ width:100%; height:8px; accent-color:var(--accent); }
+.p-rep-sec{ margin-top:12px; font-size:12.5px; }
+.p-rep-sec ul{ margin:6px 0 0 18px; }
+.p-mistake{ margin-top:8px; padding:8px 10px; border-radius:6px; background:rgba(255,255,255,.03); border:1px solid var(--line); }
+.p-rep-goal{ margin-top:12px; padding:9px 11px; border-radius:7px; background:rgba(111,211,255,.08); border:1px solid rgba(111,211,255,.28); font-size:12.5px; }
+
+/* ---------- beginner drills ---------- */
+.p-stepper{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+.p-stepper button{ font-size:12px; padding:6px 11px; border-radius:20px; background:var(--panel); border:1px solid var(--line); color:var(--dim); }
+.p-stepper button.on{ background:rgba(255,212,121,.15); border-color:var(--accent); color:var(--accent); font-weight:600; }
+.p-notice{ padding:10px 12px; border-radius:8px; background:rgba(111,211,255,.07); border:1px solid rgba(111,211,255,.25); font-size:12.5px; margin-bottom:14px; line-height:1.5; }
+.p-drill-head{ display:flex; align-items:center; gap:12px; margin-bottom:10px; font-size:12px; color:var(--dim); }
+.p-drill-head progress{ flex:1; height:8px; accent-color:var(--accent); }
+.p-drill-card{ padding:18px; border-radius:10px; background:var(--panel); border:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+.p-big-word{ font-size:28px; font-weight:700; color:var(--text); letter-spacing:.01em; }
+.p-big-sent{ font-size:20px; font-weight:650; color:var(--text); line-height:1.4; }
+.p-phonetic{ font-size:15px; color:var(--them); font-weight:500; }
+.p-drill-fb{ margin-top:6px; padding:10px 12px; border-radius:8px; font-size:13px; line-height:1.5; display:flex; flex-direction:column; gap:6px; }
+.p-drill-fb.good{ background:rgba(74,222,128,.1); border:1px solid rgba(74,222,128,.35); }
+.p-drill-fb.warn{ background:rgba(255,212,121,.1); border:1px solid rgba(255,212,121,.35); }
+.p-drill-fb small{ color:var(--dim); font-size:11.5px; }
+.p-diff-row{ display:flex; flex-wrap:wrap; gap:6px; font-size:14px; }
+.p-w-ok{ padding:2px 7px; border-radius:5px; background:rgba(74,222,128,.16); color:var(--ok); font-weight:600; }
+.p-w-miss{ padding:2px 7px; border-radius:5px; background:rgba(255,138,128,.18); color:var(--bad); font-weight:600; }
+#pWordSpeak.recording, #pSentSpeak.recording{ background:rgba(255,138,128,.22); border-color:var(--bad); color:#ffd9d5; }
+
+/* ---------- phone agent ---------- */
+.pa-sim-input{ flex:1; min-width:220px; }
+.pa-log-title{ margin:0; }
+.pa-log{ display:flex; flex-direction:column; gap:10px; }
+.pa-details{ margin-top:8px; font-size:12px; color:var(--dim); }
+.pa-details summary{ cursor:pointer; color:var(--accent); }
+.pa-tline{ margin-top:4px; padding-left:8px; border-left:2px solid var(--line); }

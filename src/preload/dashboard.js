@@ -1,7 +1,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['state', 'devices', 'error', 'turn', 'note', 'summary', 'companion', 'share', 'share-hidden'];
+const EVENTS = ['state', 'devices', 'error', 'turn', 'note', 'summary', 'companion', 'share', 'share-hidden', 'va:event', 'pa:event'];
 
 contextBridge.exposeInMainWorld('copilot', {
   on(channel, fn) {
@@ -36,4 +36,23 @@ contextBridge.exposeInMainWorld('copilot', {
   aiStatus: () => ipcRenderer.invoke('ai:status'),
   aiSignIn: (which) => ipcRenderer.invoke('ai:signin', which),
   aiUse: (provider) => ipcRenderer.invoke('ai:use', provider),
+  practiceLesson: (opts, brief) => ipcRenderer.invoke('practice:lesson', opts, brief),
+  practiceTurn: (opts, brief) => ipcRenderer.invoke('practice:turn', opts, brief),
+  practiceReport: (opts, brief) => ipcRenderer.invoke('practice:report', opts, brief),
+  practiceTranscribe: (wav, terms) => ipcRenderer.invoke('practice:transcribe', wav, terms),
+  vaStart: (cfg) => ipcRenderer.invoke('va:start', cfg),
+  vaStop: () => ipcRenderer.invoke('va:stop'),
+  vaSay: (text, cfg) => ipcRenderer.invoke('va:say', text, cfg),
+  vaSpokeDone: () => ipcRenderer.invoke('va:spoke-done'),
+  paGetConfig: () => ipcRenderer.invoke('pa:getConfig'),
+  paSaveConfig: (p) => ipcRenderer.invoke('pa:saveConfig', p),
+  paStatus: () => ipcRenderer.invoke('pa:status'),
+  paStartServer: (port) => ipcRenderer.invoke('pa:startServer', port),
+  paStopServer: () => ipcRenderer.invoke('pa:stopServer'),
+  paCall: (to, name) => ipcRenderer.invoke('pa:call', to, name),
+  paCampaignStart: (leads) => ipcRenderer.invoke('pa:campaignStart', leads),
+  paCampaignStop: () => ipcRenderer.invoke('pa:campaignStop'),
+  paCalls: () => ipcRenderer.invoke('pa:calls'),
+  paClearCalls: () => ipcRenderer.invoke('pa:clearCalls'),
+  paSimulate: (opts) => ipcRenderer.invoke('pa:simulate', opts),
 });

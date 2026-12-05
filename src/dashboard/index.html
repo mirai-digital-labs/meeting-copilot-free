@@ -35,6 +35,9 @@
   <nav id="tabs">
     <button data-tab="brief" class="on">Brief</button>
     <button data-tab="live">Live</button>
+    <button data-tab="practice">Practice</button>
+    <button data-tab="voiceagent">Voice Agent</button>
+    <button data-tab="phoneagent">Phone Agent</button>
     <button data-tab="notes">Notes &amp; summary</button>
     <button data-tab="settings">Settings</button>
   </nav>
@@ -116,6 +119,385 @@
   <section id="tab-live" class="tab">
     <div id="devices" class="devices">not listening</div>
     <div id="liveFeed"></div>
+  </section>
+
+  <!-- ---------------- PRACTICE ---------------- -->
+  <section id="tab-practice" class="tab">
+    <div class="p-stepper">
+      <button type="button" data-step="setup" class="on">1. AI Coach Briefing</button>
+      <button type="button" data-step="words">2. Words Drill</button>
+      <button type="button" data-step="sentences">3. Sentences Drill</button>
+      <button type="button" data-step="call">4. Live AI Client Call</button>
+    </div>
+
+    <div id="pErr" class="p-err hidden"></div>
+
+    <!-- STEP 1: BRIEFING -->
+    <div id="pStepSetup">
+      <div id="pBriefNotice" class="p-notice"></div>
+
+      <div class="grid">
+        <label>Aap kya kaam / field karte hain? <small>(Roman Urdu ya English mein)</small>
+          <input id="pCoachField" placeholder="e.g. Main truck dispatching karta hoon / Shopify developer" />
+        </label>
+        <label>Aapke rates ya main offer? <small>(optional)</small>
+          <input id="pCoachOffer" placeholder="e.g. 7% commission, no contract, US market" />
+        </label>
+        <label>Lesson Day / Batch <small>(har batch mein 12-15 naye words + 8 jumlay)</small>
+          <select id="pDay">
+            <option value="1" selected>Day 1: Greeting, Intro &amp; Services</option>
+            <option value="2">Day 2: Pricing, Rates &amp; Payment</option>
+            <option value="3">Day 3: Client Doubts &amp; Documents</option>
+            <option value="4">Day 4: Tough Negotiation &amp; Closing</option>
+            <option value="5">Day 5: Extra Advanced Vocabulary</option>
+          </select>
+        </label>
+        <label>Aapka English level
+          <select id="pLevel">
+            <option value="beginner" selected>Zero / Bilkul Beginner (asaan words + chhote jumlay)</option>
+            <option value="elementary">Thori English aati hai (confidence boost)</option>
+            <option value="intermediate">Intermediate (professional phrasing)</option>
+          </select>
+        </label>
+        <label>Preset scenario <small>(agar Brief khali ho)</small>
+          <select id="pScenario">
+            <option value="brief">Use current meeting Brief</option>
+            <option value="truck_dispatch">Truck Dispatching (US Owner-Operator)</option>
+            <option value="freelance_tech">Freelance Web / AI Project (US/UK Client)</option>
+            <option value="sales_agency">Digital Marketing / Agency Sales Call</option>
+            <option value="job_interview">Remote International Job Interview</option>
+            <option value="custom">Custom field / scenario</option>
+          </select>
+        </label>
+      </div>
+
+      <label id="pCustomWrap" class="full hidden">Describe the client &amp; industry
+        <textarea id="pCustom" rows="2" placeholder="e.g. UK e-commerce store owner asking about Shopify speed optimisation and pricing"></textarea>
+      </label>
+
+      <div class="grid">
+        <label>Client difficulty <small>(Step 4 call ke liye)</small>
+          <select id="pDifficulty">
+            <option value="friendly">Friendly (beginner - calm &amp; clear)</option>
+            <option value="normal" selected>Normal (realistic client)</option>
+            <option value="tough">Tough Negotiator (pushes back on price)</option>
+            <option value="skeptical">Skeptical ("I already have someone")</option>
+          </select>
+        </label>
+        <label>Client style / accent
+          <select id="pAccent">
+            <option value="US">US Client (American)</option>
+            <option value="UK">UK Client (British)</option>
+            <option value="International">International Business</option>
+          </select>
+        </label>
+        <label>Coach &amp; client voice
+          <div class="p-voice-row">
+            <select id="pVoice"></select>
+            <select id="pSpeed">
+              <option value="0.8">0.8x Slow</option>
+              <option value="0.9" selected>0.9x Clear</option>
+              <option value="1.0">1.0x Normal</option>
+            </select>
+          </div>
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="pBuildLessonBtn" class="primary">🎯 Build My Words &amp; Sentences Lesson</button>
+        <button id="pSkipToCallBtn" class="ghost">Skip to AI Client Call →</button>
+      </div>
+    </div>
+
+    <!-- STEP 2: WORD-BY-WORD DRILL -->
+    <div id="pStepWords" class="hidden">
+      <div id="pWarmupWelcome" class="p-notice"></div>
+      <div class="p-drill-head">
+        <span id="pWordCount">Word 1 of 6</span>
+        <progress id="pWordProg" max="6" value="1"></progress>
+      </div>
+      <div class="p-drill-card">
+        <div id="pWordText" class="p-big-word"></div>
+        <div id="pWordPhonetic" class="p-phonetic"></div>
+        <div id="pWordMeaning" class="p-roman"></div>
+        <div id="pWordTip" class="hint"></div>
+        <div class="row">
+          <button id="pWordSlow" class="ghost">🔊 Suno (Slow)</button>
+          <button id="pWordNorm" class="ghost">🔊 Suno (Normal)</button>
+        </div>
+        <div class="p-speak-bar">
+          <button id="pWordSpeak" class="primary">🎤 Bol Kar Check Karein</button>
+          <progress id="pWordMeter" max="100" value="0"></progress>
+        </div>
+        <div id="pWordFeedback" class="p-drill-fb hidden"></div>
+      </div>
+      <div class="row">
+        <button id="pWordPrev" class="ghost">← Prev Word</button>
+        <button id="pWordNext" class="ghost">Next Word →</button>
+        <div class="spacer"></div>
+        <button id="pNextBatchWords" class="ghost">+ Next Lesson Batch</button>
+        <button id="pToSentBtn" class="primary">Ab Sentences Practice Karein →</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: SENTENCE DRILL -->
+    <div id="pStepSentences" class="hidden">
+      <div id="pSentWelcome" class="p-notice"></div>
+      <div class="p-drill-head">
+        <span id="pSentCount">Sentence 1 of 5</span>
+        <progress id="pSentProg" max="5" value="1"></progress>
+      </div>
+      <div class="p-drill-card">
+        <div id="pSentText" class="p-big-sent"></div>
+        <div id="pSentPhonetic" class="p-phonetic"></div>
+        <div id="pSentMeaning" class="p-roman"></div>
+        <div class="row">
+          <button id="pSentSlow" class="ghost">🔊 Suno (Slow)</button>
+          <button id="pSentNorm" class="ghost">🔊 Suno (Normal)</button>
+        </div>
+        <div class="p-speak-bar">
+          <button id="pSentSpeak" class="primary">🎤 Bol Kar Practice Karein</button>
+          <progress id="pSentMeter" max="100" value="0"></progress>
+        </div>
+        <div id="pSentFeedback" class="p-drill-fb hidden"></div>
+      </div>
+      <div class="row">
+        <button id="pBackWordsBtn" class="ghost">← Words</button>
+        <button id="pSentPrev" class="ghost">← Prev</button>
+        <button id="pSentNext" class="ghost">Next →</button>
+        <div class="spacer"></div>
+        <button id="pNextBatchSent" class="ghost">+ Next Lesson Batch</button>
+        <button id="pToCallBtn" class="primary">📞 Start Live AI Client Call →</button>
+      </div>
+    </div>
+
+    <!-- STEP 4: LIVE AI CLIENT CALL -->
+    <div id="pStepCall" class="hidden">
+      <div class="p-toggles">
+        <label class="check"><input type="checkbox" id="pAutoSpeak" checked /> Speak client aloud</label>
+        <label class="check"><input type="checkbox" id="pInstantCoach" checked /> Instant Coach &amp; Pronunciation</label>
+        <label class="check"><input type="checkbox" id="pHideText" /> Hide client text (listening practice)</label>
+      </div>
+
+      <div class="row">
+        <button id="pStartBtn" class="primary">Start Practice Call</button>
+        <button id="pFinishBtn" class="primary hidden">Finish &amp; Get Scorecard</button>
+        <button id="pResetBtn" class="ghost hidden">Reset</button>
+        <span id="pStatus" class="p-status">Ready to practice</span>
+      </div>
+
+      <div id="pStage" class="hidden">
+        <div id="pFeed" class="p-feed"></div>
+        <div id="pHintBox" class="p-hint-box hidden"></div>
+        <div class="p-speak-bar">
+          <button id="pSpeakBtn" class="primary">🎤 Start Speaking</button>
+          <progress id="pMeter" max="100" value="0"></progress>
+          <button id="pHintBtn" class="ghost">💡 Show Hint (Easy-Speak)</button>
+        </div>
+        <div class="p-type-row">
+          <input id="pText" placeholder="Or type your English reply here and press Enter..." />
+          <button id="pSendBtn" class="ghost">Send</button>
+        </div>
+      </div>
+
+      <div id="pReport" class="p-report hidden"></div>
+    </div>
+  </section>
+
+  <!-- ---------------- VOICE AGENT ---------------- -->
+  <section id="tab-voiceagent" class="tab">
+    <p class="hint">
+      Free AI Voice Agent: client ki awaaz sun kar AI khud human andaaz mein jawab bolta hai.
+      Demo ke liye Speaker par chalayein, ya Zoom/Meet/WhatsApp mein bhejne ke liye free <b>VB-Cable</b> lagayein.
+    </p>
+
+    <div id="vaCableNotice" class="p-notice"></div>
+
+    <div class="grid">
+      <label>Agent Name
+        <input id="vaName" value="Alex" />
+      </label>
+      <label>Agent Role
+        <input id="vaRole" value="Senior Dispatch Representative" />
+      </label>
+      <label>Human Voice Engine
+        <select id="vaTtsEngine">
+          <option value="gemini" selected>Gemini Human Voice (100% Free - Ready Now)</option>
+          <option value="groq">Groq Orpheus (Human - accept terms on Groq once)</option>
+          <option value="browser">Windows Built-in Voice (Unlimited, 0 quota)</option>
+        </select>
+      </label>
+      <label>Voice
+        <select id="vaVoice"></select>
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>Audio Output (Kahan bolna hai?)
+        <div class="p-voice-row">
+          <select id="vaSink"></select>
+          <button id="vaRefreshOut" type="button" class="ghost">Refresh</button>
+        </div>
+      </label>
+      <label>Extra Agent Rules / Greeting <small>(optional)</small>
+        <input id="vaRules" placeholder="e.g. Never quote below 6%. Ask for MC number first." />
+      </label>
+    </div>
+
+    <div class="p-toggles">
+      <label class="check"><input type="checkbox" id="vaUseBrief" checked /> Use current meeting Brief (rates &amp; script)</label>
+      <label class="check"><input type="checkbox" id="vaAutoSpeak" checked /> Auto-Speak automatically (uncheck for Approve mode)</label>
+      <label class="check"><input type="checkbox" id="vaBargeIn" /> Stop AI mid-sentence if caller interrupts (for VB-Cable / Headphones)</label>
+    </div>
+
+    <div class="row">
+      <button id="vaStartBtn" class="primary">🤖 Start Voice Agent</button>
+      <button id="vaStopBtn" class="danger hidden">⏹ Stop Voice Agent</button>
+      <button id="vaGreetBtn" class="ghost" disabled>👋 Speak Greeting</button>
+      <button id="vaStopSpeakBtn" class="ghost" disabled>🔇 Mute / Stop Speech</button>
+      <span id="vaStatus" class="p-status">Stopped</span>
+    </div>
+
+    <div class="p-speak-bar">
+      <span class="p-status">Caller audio:</span>
+      <progress id="vaMeter" max="100" value="0"></progress>
+    </div>
+
+    <div id="vaErr" class="p-err hidden"></div>
+
+    <div id="vaFeed" class="p-feed"></div>
+
+    <div class="p-type-row">
+      <input id="vaCustomText" placeholder="Type any custom line for the AI Agent to speak right now..." />
+      <button id="vaSendBtn" class="primary" disabled>Speak</button>
+    </div>
+  </section>
+
+  <!-- ---------------- PHONE AGENT (OPTION 2) ---------------- -->
+  <section id="tab-phoneagent" class="tab">
+    <p class="hint">
+      Pro Outbound/Inbound AI Phone Agent (Twilio Media Streams). Real US/UK phone calls par 24/7 khud baat karta hai,
+      interruption par foran rukta hai, aur call ke baad interested leads save karta hai.
+    </p>
+
+    <div class="p-notice">
+      <b>Setup Summary:</b> 1) Twilio Account SID, Auth Token &amp; US Number (+1...) dalein.
+      2) Local test ke liye <b>Start Phone Server</b> dabayein aur <code>ngrok http 8900</code> ka URL neeche dalein
+      (ya 24/7 chalane ke liye <code>npm run phone-server</code> Render/Railway par deploy karein).
+      3) Bina Twilio ke test karne ke liye neeche <b>Simulate Test Call</b> dabayein!
+    </div>
+
+    <div id="paErr" class="p-err hidden"></div>
+
+    <div class="row">
+      <span id="paServerPill" class="pill">Server OFF</span>
+      <button id="paStartSrvBtn" class="primary">▶ Start Phone Server</button>
+      <button id="paStopSrvBtn" class="danger hidden">⏹ Stop Server</button>
+      <span id="paActiveCalls" class="p-status">Active calls: 0</span>
+      <div class="spacer"></div>
+      <button id="paSaveBtn" class="ghost">Save Config</button>
+      <span id="paSavedMsg" class="ok hidden">saved</span>
+    </div>
+
+    <h3>1. Twilio &amp; Server Connection</h3>
+    <div class="grid">
+      <label>Twilio Account SID
+        <input id="paSid" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+      </label>
+      <label>Twilio Auth Token
+        <input id="paToken" type="password" placeholder="Your Twilio Auth Token" />
+      </label>
+      <label>Twilio US Phone Number
+        <input id="paFrom" placeholder="+15551234567" />
+      </label>
+      <label>Public Server URL <small>(ngrok / Render / Railway HTTPS)</small>
+        <input id="paPublicUrl" placeholder="https://your-tunnel.ngrok-free.app" />
+      </label>
+      <label>Local Server Port
+        <input id="paPort" type="number" value="8900" />
+      </label>
+      <label>Voice Engine
+        <select id="paEngine">
+          <option value="free" selected>Free Pipeline (Groq Whisper + Gemini + Barge-In)</option>
+          <option value="openai_realtime">OpenAI Realtime (0.4s Ultra-Fast, needs OpenAI key)</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="paRtWrap" class="grid hidden">
+      <label>OpenAI Realtime API Key <small>(for 0.4s native voice streaming)</small>
+        <input id="paRealtimeKey" type="password" placeholder="sk-..." />
+      </label>
+    </div>
+
+    <div class="row">
+      <span id="paWebhookHint" class="p-status"></span>
+      <button id="paCopyWebhookBtn" type="button" class="ghost">Copy Inbound Webhook</button>
+    </div>
+
+    <h3>2. AI Phone Agent Script &amp; Voice</h3>
+    <div class="grid">
+      <label>Agent Name
+        <input id="paAgentName" value="Alex" />
+      </label>
+      <label>Agent Role
+        <input id="paAgentRole" value="Senior Dispatch Representative" />
+      </label>
+      <label>Voice (Gemini Human TTS)
+        <select id="paVoice">
+          <option value="Puck">Puck (Male, Friendly &amp; Natural)</option>
+          <option value="Charon">Charon (Male, Deep &amp; Calm)</option>
+          <option value="Fenrir">Fenrir (Male, Energetic)</option>
+          <option value="Kore">Kore (Female, Clear &amp; Pro)</option>
+          <option value="Aoede">Aoede (Female, Warm &amp; Natural)</option>
+          <option value="Zephyr">Zephyr (Female, Bright)</option>
+        </select>
+      </label>
+      <label>Delay between campaign calls (sec)
+        <input id="paDelay" type="number" min="2" max="120" value="8" />
+      </label>
+    </div>
+
+    <label class="full">Opening Greeting <small>(what AI says when call connects)</small>
+      <input id="paGreeting" />
+    </label>
+    <label class="full">Agent Rules &amp; Qualification Goal
+      <textarea id="paRules" rows="2"></textarea>
+    </label>
+    <label class="check"><input type="checkbox" id="paUseBrief" checked /> Use current meeting Brief (rates, services, script)</label>
+
+    <h3>3. Single Call, Bulk Cold Calling &amp; Test Simulator</h3>
+    <div class="grid">
+      <label>Target Phone Number <small>(E.164 format)</small>
+        <input id="paDialNumber" placeholder="+15559876543" />
+      </label>
+      <label>Lead / Company Name <small>(optional)</small>
+        <input id="paDialName" placeholder="e.g. John Trucking LLC" />
+      </label>
+    </div>
+    <div class="row">
+      <button id="paCallNowBtn" class="primary">📞 Call Single Number</button>
+      <button id="paSimBtn" class="ghost">🧪 Simulate Test Call</button>
+      <input id="paSimPrompt" class="pa-sim-input" placeholder="Simulated caller question (for test without Twilio)..." />
+    </div>
+
+    <label class="full">Bulk Cold-Calling Leads <small>(one per line: +15551234567, Company Name)</small>
+      <textarea id="paLeadsInput" rows="3" placeholder="+15551112222, Alpha Trucking&#10;+15553334444, Bravo Logistics"></textarea>
+    </label>
+    <div class="row">
+      <button id="paCampStartBtn" class="primary">🚀 Start Bulk Campaign</button>
+      <button id="paCampStopBtn" class="danger hidden">⏹ Stop Campaign</button>
+      <span id="paCampStatus" class="p-status">Campaign idle</span>
+    </div>
+
+    <div id="paLiveFeed" class="devices">No active phone call.</div>
+
+    <div class="row">
+      <h3 class="pa-log-title">4. Call History &amp; Qualified Leads</h3>
+      <div class="spacer"></div>
+      <button id="paClearLogBtn" class="ghost">Clear Log</button>
+    </div>
+    <div id="paCallLog" class="pa-log"></div>
   </section>
 
   <!-- ---------------- NOTES ---------------- -->
@@ -233,5 +615,8 @@
 </main>
 
 <script src="dashboard.js"></script>
+<script src="practice.js"></script>
+<script src="voice-agent.js"></script>
+<script src="phone-agent.js"></script>
 </body>
 </html>

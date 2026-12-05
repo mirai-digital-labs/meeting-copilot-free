@@ -305,7 +305,7 @@ async function askOnce(system, user, settings = {}) {
       if (!engine.configured) return { ok: false, error: notConfigured(provider) };
       engine.setSystem(system);
       try {
-        const text = await engine.send(user, null, { maxTokens: 1200, temperature: 0.3 });
+        const text = await engine.send(user, null, { maxTokens: settings.maxTokens || 1200, temperature: 0.3 });
         return { ok: true, text };
       } catch (e) {
         return { ok: false, error: String((e && e.message) || e) };

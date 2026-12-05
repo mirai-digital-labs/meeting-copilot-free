@@ -8,7 +8,8 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "test": "node --test test/app.test.js",
-    "check": "node tools/check-claude.js"
+    "check": "node tools/check-claude.js",
+    "phone-server": "node src/main/phone-server.js"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.1.13",
